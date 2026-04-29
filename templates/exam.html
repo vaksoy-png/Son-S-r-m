@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="top">
+  <h2>Sınav</h2>
+  <div class="timer" id="timer"></div>
+</div>
+<p><b>Uyarı:</b> Her soruda yalnızca bir seçenek işaretlenebilir. Seçiminizi yaptıktan sonra <b>Cevabımı Onayla</b> butonuna basmanız gerekir.</p>
+
+<form method="post" action="/submit" id="examForm">
+  <input type="hidden" name="force_submit" id="force_submit" value="0">
+  {% for q in questions %}
+    {% set qno = loop.index %}
+    <div class="q {% if qno==1 %}active{% endif %}" data-q="{{qno}}" data-confirmed="false">
+      <h3>{{qno}} / {{questions|length}}</h3>
+      <p>{{q.q}}</p>
+      <input type="hidden" name="q{{qno}}" id="answer_{{qno}}" value="{{answers.get(qno|string, '') if answers else ''}}">
+      <div class="choices" id="choices_{{qno}}">
+        {% for opt in q.opts %}
+          {% set letter = letters[loop.index0] %}
+          <label>
+            <input type="radio" name="display_q{{qno}}" value="{{letter}}" {% if answers and answers.get(qno|string)==letter %}checked{% endif %}>
+            <b>{{letter}})</b> {{opt}}
+          </label>
+        {% endfor %}
+      </div>
+      <div class="confirmbar">
+        <button type="button" class="btn" onclick="confirmAnswer({{qno}})">Cevabımı Onayla</button>
+        <button type="button" class="btn secondary" onclick="editAnswer({{qno}})">Cevabı Değiştir</button>
+        <span class="status" id="status_{{qno}}">Henüz onaylanmadı</span>
+      </div>
+    </div>
+  {% endfor %}
+
+  <div class="nav">
+    <button type="button" class="btn secondary" onclick="prevQ()">Geri</button>
+    <button type="button" class="btn secondary" onclick="nextQ()">İleri</button>
+    <button class="btn" onclick="return checkAllConfirmed()">Teslim Et</button>
+  </div>
+</form>
+
+<script>
+let idx = 1;
+const total = {{questions|length}};
+let seconds = {{duration}} * 60;
+
+function show() {
+  document.querySelectorAll('.q').forEach(e => e.classList.remove('active'));
+  document.querySelector(`[data-q="${idx}"]`).classList.add('active');
+}
+
+function isConfirmed(i) {
+  return document.querySelector(`[data-q="${i}"]`).dataset.confirmed === 'true';
+}
+
+function confirmAnswer(i) {
+  const selected = document.querySelector(`input[name="display_q${i}"]:checked`);
+  if (!selected) {
+    alert(i + '. soru için bir seçenek işaretleyiniz.');
+    return false;
+  }
+  document.getElementById('answer_' + i).value = selected.value;
+  document.querySelector(`[data-q="${i}"]`).dataset.confirmed = 'true';
+  document.querySelectorAll(`input[name="display_q${i}"]`).forEach(r => r.disabled = true);
+  document.getElementById('status_' + i).textContent = 'Onaylandı: ' + selected.value;
+  document.getElementById('status_' + i).classList.add('ok');
+  return true;
+}
+
+function editAnswer(i) {
+  document.querySelector(`[data-q="${i}"]`).dataset.confirmed = 'false';
+  document.querySelectorAll(`input[name="display_q${i}"]`).forEach(r => r.disabled = false);
+  document.getElementById('answer_' + i).value = '';
+  document.getElementById('status_' + i).textContent = 'Değişiklik için tekrar onaylayınız';
+  document.getElementById('status_' + i).classList.remove('ok');
+}
+
+function nextQ() {
+  if (!isConfirmed(idx)) {
+    alert('Sonraki soruya geçmeden önce bu sorunun cevabını onaylayınız.');
+    return;
+  }
+  if (idx < total) { idx++; show(); }
+}
+
+function prevQ() {
+  if (idx > 1) { idx--; show(); }
+}
+
+function checkAllConfirmed() {
+  for (let i = 1; i <= total; i++) {
+    if (!isConfirmed(i)) {
+      idx = i; show();
+      alert(i + '. soru onaylanmamış. Lütfen cevabınızı işaretleyip onaylayınız.');
+      return false;
+    }
+  }
+  return confirm('Sınavı teslim etmek istediğinize emin misiniz?');
+}
+
+function autoSubmit() {
+  for (let i = 1; i <= total; i++) {
+    const selected = document.querySelector(`input[name="display_q${i}"]:checked`);
+    if (selected && !document.getElementById('answer_' + i).value) {
+      document.getElementById('answer_' + i).value = selected.value;
+    }
+  }
+  document.getElementById('force_submit').value = '1';
+  document.getElementById('examForm').submit();
+}
+
+setInterval(() => {
+  seconds--;
+  let m = Math.floor(seconds / 60), s = seconds % 60;
+  document.getElementById('timer').textContent = `${m}:${String(s).padStart(2,'0')}`;
+  if (seconds <= 0) {
+    alert('Süre bitti. Sınav otomatik teslim ediliyor.');
+    autoSubmit();
+  }
+}, 1000);
+</script>
+{% endblock %}
